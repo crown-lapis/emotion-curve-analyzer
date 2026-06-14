@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>感情曲線アナライザー</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface2: #273548;
+      --accent: #6366f1;
+      --accent-amber: #f59e0b;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --border: #334155;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .container { max-width: 1100px; margin: 0 auto; }
+
+    /* Header */
+    header { text-align: center; padding: 32px 0 24px; }
+    header h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 6px; }
+    header p { color: var(--text-muted); font-size: 0.875rem; }
+
+    /* Settings bar */
+    .settings-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin-bottom: 20px;
+      display: flex;
+      gap: 12px;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+
+    .settings-bar .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .settings-bar .field label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    .settings-bar .field.api-field { flex: 2; min-width: 240px; }
+
+    input[type="password"], input[type="text"], select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      width: 100%;
+    }
+
+    select option { background: #1e293b; }
+
+    .free-badge {
+      font-size: 0.7rem;
+      background: rgba(16,185,129,0.15);
+      color: #34d399;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-left: 4px;
+    }
+
+    /* Main grid */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 760px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .card h2 {
+      font-size: 0.95rem;
+      margin-bottom: 14px;
+      color: var(--text);
+    }
+
+    textarea {
+      width: 100%;
+      height: 180px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 10px 12px;
+      font-size: 0.85rem;
+      resize: vertical;
+      line-height: 1.7;
+    }
+
+    .field-label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      margin-top: 14px;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .pattern-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 6px;
+      line-height: 1.5;
+    }
+
+    /* Analyze button */
+    .analyze-btn {
+      width: 100%;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 11px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 14px;
+      transition: opacity 0.2s;
+    }
+
+    .analyze-btn:hover:not(:disabled) { opacity: 0.88; }
+    .analyze-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .error-msg {
+      margin-top: 10px;
+      background: rgba(239,68,68,0.1);
+      border: 1px solid rgba(239,68,68,0.3);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: #fca5a5;
+      font-size: 0.82rem;
+      display: none;
+    }
+
+    /* Results */
+    .placeholder {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+      font-size: 0.875rem;
+    }
+
+    .pattern-badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .badge-current { background: rgba(99,102,241,0.2); color: #818cf8; }
+    .badge-target  { background: rgba(245,158,11,0.2);  color: #fbbf24; }
+
+    .chart-legend {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 6px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .chart-legend span { display: flex; align-items: center; gap: 6px; }
+
+    .dot {
+      display: inline-block;
+      width: 14px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 190px;
+      margin-bottom: 14px;
+    }
+
+    .block {
+      background: var(--surface2);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+
+    .block h3 {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .block p {
+      font-size: 0.85rem;
+      line-height: 1.75;
+    }
+
+    .suggestions {
+      list-style: none;
+      padding: 0;
+    }
+
+    .suggestions li {
+      font-size: 0.84rem;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      line-height: 1.6;
+    }
+
+    .suggestions li:last-child { border-bottom: none; }
+
+    .suggestions li::before {
+      content: '→ ';
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .rewrite-text {
+      font-size: 0.84rem;
+      line-height: 1.8;
+      white-space: pre-wrap;
+    }
+
+    .loading {
+      text-align: center;
+      padding: 60px 20px;
+      color: var(--text-muted);
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(99,102,241,0.25);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 12px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>感情曲線アナライザー</h1>
+    <p>YouTube台本・シナリオを7つの感情型で分析し、改善点を提示するツール</p>
+  </header>
+
+  <!-- Settings -->
+  <div class="settings-bar">
+    <div class="field">
+      <label>AIプロバイダー</label>
+      <select id="provider" onchange="onProviderChange()">
+        <option value="gemini">Gemini (Google) ✦ 無料枠あり</option>
+        <option value="claude">Claude (Anthropic)</option>
+        <option value="gpt">GPT-4 (OpenAI)</option>
+      </select>
+    </div>
+    <div class="field api-field">
+      <label id="apiLabel">APIキー <span class="free-badge">無料枠で使えます</span></label>
+      <input type="password" id="apiKey" placeholder="AIzaSy...">
+    </div>
+    <div class="field">
+      <label>モデル</label>
+      <select id="modelSelect"></select>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="main-grid">
+
+    <!-- Input card -->
+    <div class="card">
+      <h2>📝 シナリオ入力</h2>
+      <textarea id="scriptInput" placeholder="構成案・台本・本文をここに貼り付けてください（100文字以上）"></textarea>
+
+      <label class="field-label">目指したい感情型</label>
+      <select id="targetPattern" onchange="onTargetChange()">
+        <option value="cinderella">感動型（Cinderella）⬆️⬇️⬆️</option>
+        <option value="man_in_hole">逆転型（Man in a Hole）⬇️⬆️</option>
+        <option value="rags_to_riches">成功型（Rags to Riches）📈</option>
+        <option value="tragedy">悲劇型（Tragedy）📉</option>
+        <option value="icarus">絶望型（Icarus）⬆️⬇️</option>
+        <option value="oedipus">お笑い型（Oedipus）⬇️⬆️⬇️</option>
+        <option value="monster">モンスター退治型 ⚔️</option>
+        <option value="voyage">旅と帰還型（W型）</option>
+        <option value="quest">探求型</option>
+        <option value="rebirth">再生型（逆シンデレラ）</option>
+        <option value="booker_comedy">ブッカーの喜劇</option>
+        <option value="booker_tragedy">ブッカーの悲劇</option>
+      </select>
+
+      <div class="pattern-desc" id="patternDesc"></div>
+
+      <button class="analyze-btn" id="analyzeBtn" onclick="analyze()">
+        🔍 感情曲線を分析する
+      </button>
+      <div class="error-msg" id="errorMsg"></div>
+    </div>
+
+    <!-- Results card -->
+    <div class="card">
+      <h2>📊 分析結果</h2>
+      <div id="resultsArea">
+        <div class="placeholder">
+          <div style="font-size:2rem;margin-bottom:10px;">〜</div>
+          シナリオを入力して「分析する」を押してください
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script type="module">
+// ─────────────────────────────────────────────
+//  感情曲線パターン定義（10点 0.0–1.0）
+// ─────────────────────────────────────────────
+const PATTERNS = {
+  cinderella: {
+    name: '感動型（Cinderella）',
+    shape: '⬆️⬇️⬆️ 上昇→下降→上昇',
+    desc: '王道感動系。汎用性が最も高く視聴維持率が上がりやすい。感動系・スカッと系に最適。',
+    curve: [0.3, 0.5, 0.75, 0.85, 0.6, 0.35, 0.2, 0.5, 0.8, 1.0]
+  },
+  man_in_hole: {
+    name: '逆転型（Man in a Hole）',
+    shape: '⬇️⬆️ 下降→上昇',
+    desc: '序盤に落として後半で一気に逆転。スカッと系・感動系。「どん底→大逆転」構成。',
+    curve: [0.5, 0.35, 0.15, 0.1, 0.15, 0.3, 0.5, 0.7, 0.85, 1.0]
+  },
+  rags_to_riches: {
+    name: '成功型（Rags to Riches）',
+    shape: '📈 右肩上がり',
+    desc: '感情が上昇し続ける。立身出世・成長・ビジネス系。成功体験を語る動画に向く。',
+    curve: [0.1, 0.2, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.95, 1.0]
+  },
+  tragedy: {
+    name: '悲劇型（Tragedy）',
+    shape: '📉 下降のみ',
+    desc: '感情が下降し続ける。警告系・感涙ドキュメント。視聴者に危機感や反省を促す。',
+    curve: [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05]
+  },
+  icarus: {
+    name: '絶望型（Icarus）',
+    shape: '⬆️⬇️ 上昇→下降',
+    desc: '期待を持たせてから急落させる。ホラー・衝撃系・「実は○○だった」系。',
+    curve: [0.3, 0.5, 0.65, 0.8, 0.9, 0.95, 0.75, 0.5, 0.25, 0.1]
+  },
+  oedipus: {
+    name: 'お笑い型（Oedipus）',
+    shape: '⬇️⬆️⬇️ 下降→上昇→下降',
+    desc: 'コメディ・コント系。ボケ→ツッコミ→オチのリズムで感情を動かす。',
+    curve: [0.7, 0.5, 0.3, 0.2, 0.4, 0.7, 0.85, 0.65, 0.4, 0.2]
+  },
+  monster: {
+    name: 'モンスター退治型',
+    shape: '⬇️⬆️ 脅威→戦い→勝利',
+    desc: '悪役・ライバルが登場し危機をもたらす。主人公が立ち向かい平和を取り戻す。スカッと系・勧善懲悪。',
+    curve: [0.5, 0.3, 0.1, 0.05, 0.2, 0.4, 0.6, 0.75, 0.9, 1.0]
+  },
+  voyage: {
+    name: '旅と帰還型（W型）',
+    shape: 'W型 異世界→試練→帰還',
+    desc: '50%付近に谷があるW型。異世界・冒険系。試練を経験し克服して戻ってくる。',
+    curve: [0.5, 0.6, 0.75, 0.55, 0.2, 0.1, 0.3, 0.6, 0.8, 0.9]
+  },
+  quest: {
+    name: '探求型',
+    shape: '⬆️⬇️ 希望→打ち砕かれ',
+    desc: '希望を持って旅立ち、未知の場所で打ち砕かれる。失意の中で新たな視点を得る。',
+    curve: [0.4, 0.6, 0.75, 0.8, 0.7, 0.5, 0.3, 0.15, 0.2, 0.3]
+  },
+  rebirth: {
+    name: '再生型（逆シンデレラ）',
+    shape: '⬇️〜 堕落→変化',
+    desc: '闇や堕落に影響され価値観が揺さぶられる。ハッピーエンドなし。変化の過程を描く。',
+    curve: [0.6, 0.5, 0.3, 0.15, 0.1, 0.2, 0.35, 0.4, 0.35, 0.3]
+  },
+  booker_comedy: {
+    name: 'ブッカーの喜劇',
+    shape: '📈 混乱から光明へ',
+    desc: '困難な状況から徐々に幸せへ向かう。感動型より明るいトーン。感情の動きが穏やか。',
+    curve: [0.2, 0.15, 0.25, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  },
+  booker_tragedy: {
+    name: 'ブッカーの悲劇',
+    shape: '⬇️ 誤判断→不幸',
+    desc: '誤った判断で主人公が不幸に陥る。最後の20%で哀しい現実を受け入れる。警告・教訓系。',
+    curve: [0.7, 0.65, 0.5, 0.4, 0.3, 0.2, 0.15, 0.1, 0.1, 0.05]
+  }
+};
+
+// ─────────────────────────────────────────────
+//  プロバイダー設定
+// ─────────────────────────────────────────────
+const PROVIDERS = {
+  gemini: {
+    label: 'APIキー',
+    freeBadge: true,
+    placeholder: 'AIzaSy...',
+    models: ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'],
+    note: '無料枠あり（ai.google.dev で取得）'
+  },
+  claude: {
+    label: 'APIキー',
+    freeBadge: false,
+    placeholder: 'sk-ant-...',
+    models: ['claude-sonnet-4-6', 'claude-haiku-4-5-20251001', 'claude-opus-4-8'],
+    note: ''
+  },
+  gpt: {
+    label: 'APIキー',
+    freeBadge: false,
+    placeholder: 'sk-...',
+    models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4-turbo'],
+    note: ''
+  }
+};
+
+// ─────────────────────────────────────────────
+//  プロンプト
+// ─────────────────────────────────────────────
+const SYSTEM_PROMPT = `あなたはYouTube台本・シナリオの感情曲線を分析する専門家です。
+
+【感情曲線の6基本型（Reagan et al. 2016）】
+1. 成功型（Rags to Riches）：右肩上がり。感情が上昇し続ける。
+2. 悲劇型（Tragedy）：右肩下がり。感情が下降し続ける。
+3. 逆転型（Man in a Hole）：下降→上昇。谷から這い上がる。スカッと系。
+4. 絶望型（Icarus）：上昇→下降。高みから落ちる。ホラー・衝撃系。
+5. 感動型（Cinderella）：上昇→下降→上昇。最終的に感情が高まる。
+6. お笑い型（Oedipus）：下降→上昇→下降。オチで終わる。
+
+【ブッカーの7ジャンル】
+1. ブッカーの喜劇：困難→幸福。混乱から光明へ。
+2. ブッカーの悲劇：誤った判断→不幸。哀しいエンディング。
+3. シンデレラ：貧乏から金持ちへ。大きな振れ幅。
+4. 再生型：堕落→変化→再生。ハッピーエンドなし。
+5. 旅と帰還（W型）：50%地点に谷。試練を経て帰還。
+6. 探求型：希望を持って旅立ち、打ち砕かれる。
+7. モンスター退治：悪役の脅威→戦い→平和回復。
+
+【転換点の法則】
+売れるストーリーには全体の30-35%・50%・60-65%地点に感情の転換点がある。
+
+必ずJSON形式のみで返答すること（コードブロック不要）。`;
+
+function buildUserPrompt(script, targetKey) {
+  const t = PATTERNS[targetKey];
+  return `以下の台本・シナリオを分析してください。
+
+【台本・シナリオ】
+${script}
+
+【目標とする感情型】
+${t.name}（${t.shape}）
+概要：${t.desc}
+
+以下のJSON形式で返答してください：
+{
+  "current_pattern": "現在の型名（日本語）",
+  "current_explanation": "なぜこの型と判断したか（120字以内）",
+  "current_curve": [感情の流れを表す0.0〜1.0の数値を10個],
+  "turning_points": ["現在のターニングポイント1（例：序盤30%で希望が最高潮）", "2", "3"],
+  "gap": "目標型との主な違い（150字以内）",
+  "suggestions": [
+    "具体的な修正提案1（どの部分をどう変えるか）",
+    "具体的な修正提案2",
+    "具体的な修正提案3",
+    "具体的な修正提案4",
+    "具体的な修正提案5"
+  ],
+  "rewrite": "最も重要な転換シーンの書き直し例、または具体的な改善アドバイス（300字程度）"
+}`;
+}
+
+// ─────────────────────────────────────────────
+//  AI呼び出し
+// ─────────────────────────────────────────────
+async function callAI(provider, apiKey, model, systemPrompt, userMessage) {
+  if (provider === 'claude') {
+    const { default: Anthropic } = await import('https://esm.sh/@anthropic-ai/sdk@0.39.0');
+    const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
+    const res = await client.messages.create({
+      model,
+      max_tokens: 2000,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userMessage }]
+    });
+    return res.content[0].text;
+
+  } else if (provider === 'gpt') {
+    const { default: OpenAI } = await import('https://esm.sh/openai@4.77.0');
+    const client = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
+    const res = await client.chat.completions.create({
+      model,
+      max_tokens: 2000,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userMessage }
+      ]
+    });
+    return res.choices[0].message.content;
+
+  } else {
+    // Gemini — REST API（CORS対応）
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const body = {
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ role: 'user', parts: [{ text: userMessage }] }],
+      generationConfig: { maxOutputTokens: 2000, temperature: 0.3 }
+    };
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.message || `Gemini API エラー (${res.status})`);
+    }
+    const data = await res.json();
+    return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+  }
+}
+
+// ─────────────────────────────────────────────
+//  Chart
+// ─────────────────────────────────────────────
+let chart = null;
+
+function renderChart(currentCurve, targetKey) {
+  const canvas = document.getElementById('emotionChart');
+  if (!canvas) return;
+  const labels = ['0%','10%','20%','30%','40%','50%','60%','70%','80%','90%'];
+  if (chart) { chart.destroy(); chart = null; }
+  chart = new Chart(canvas, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: '現在の感情曲線',
+          data: currentCurve.map(v => Math.round(v * 100)),
+          borderColor: '#6366f1',
+          backgroundColor: 'rgba(99,102,241,0.08)',
+          tension: 0.45,
+          fill: true,
+          pointRadius: 4,
+          pointBackgroundColor: '#6366f1'
+        },
+        {
+          label: `目標：${PATTERNS[targetKey].name}`,
+          data: PATTERNS[targetKey].curve.map(v => Math.round(v * 100)),
+          borderColor: '#f59e0b',
+          borderDash: [6, 3],
+          tension: 0.45,
+          fill: false,
+          pointRadius: 4,
+          pointBackgroundColor: '#f59e0b'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: {
+          min: 0, max: 100,
+          title: { display: true, text: '感情の強度', color: '#94a3b8', font: { size: 11 } },
+          ticks: { color: '#64748b', font: { size: 10 }, stepSize: 25 },
+          grid: { color: 'rgba(51,65,85,0.5)' }
+        },
+        x: {
+          title: { display: true, text: '台本の進行', color: '#94a3b8', font: { size: 11 } },
+          ticks: { color: '#64748b', font: { size: 10 } },
+          grid: { color: 'rgba(51,65,85,0.3)' }
+        }
+      }
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+//  結果レンダリング
+// ─────────────────────────────────────────────
+function renderResults(data, targetKey) {
+  const tPattern = PATTERNS[targetKey];
+  const suggestions = (data.suggestions || [])
+    .map(s => `<li>${escHtml(s)}</li>`).join('');
+  const tpList = (data.turning_points || [])
+    .map(t => `<li>${escHtml(t)}</li>`).join('');
+
+  document.getElementById('resultsArea').innerHTML = `
+    <div class="pattern-badges">
+      <span class="badge badge-current">現在：${escHtml(data.current_pattern)}</span>
+      <span class="badge badge-target">目標：${escHtml(tPattern.name)}</span>
+    </div>
+
+    <div class="chart-legend">
+      <span><span class="dot" style="background:#6366f1"></span>現在の曲線</span>
+      <span><span class="dot" style="background:#f59e0b;border-top:2px dashed #f59e0b;background:none;height:0;border-radius:0"></span>目標の曲線</span>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="emotionChart"></canvas>
+    </div>
+
+    <div class="block">
+      <h3>現状分析</h3>
+      <p>${escHtml(data.current_explanation || '')}</p>
+    </div>
+
+    ${tpList ? `
+    <div class="block">
+      <h3>現在のターニングポイント</h3>
+      <ul class="suggestions">${tpList}</ul>
+    </div>` : ''}
+
+    <div class="block">
+      <h3>目標型との差異</h3>
+      <p>${escHtml(data.gap || '')}</p>
+    </div>
+
+    <div class="block">
+      <h3>修正ポイント</h3>
+      <ul class="suggestions">${suggestions}</ul>
+    </div>
+
+    ${data.rewrite ? `
+    <div class="block">
+      <h3>書き直し例・具体的アドバイス</h3>
+      <p class="rewrite-text">${escHtml(data.rewrite)}</p>
+    </div>` : ''}
+  `;
+
+  renderChart(data.current_curve || [], targetKey);
+}
+
+function escHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// ─────────────────────────────────────────────
+//  UI ハンドラ
+// ─────────────────────────────────────────────
+window.onProviderChange = function() {
+  const key = document.getElementById('provider').value;
+  const cfg = PROVIDERS[key];
+  const apiLabel = document.getElementById('apiLabel');
+  apiLabel.innerHTML = cfg.freeBadge
+    ? `APIキー <span class="free-badge">無料枠で使えます</span>`
+    : 'APIキー';
+  document.getElementById('apiKey').placeholder = cfg.placeholder;
+
+  const modelSel = document.getElementById('modelSelect');
+  modelSel.innerHTML = cfg.models.map(m => `<option value="${m}">${m}</option>`).join('');
+
+  // restore saved key per provider
+  const saved = localStorage.getItem('api_key_' + key) || '';
+  document.getElementById('apiKey').value = saved;
+};
+
+window.onTargetChange = function() {
+  const key = document.getElementById('targetPattern').value;
+  const p = PATTERNS[key];
+  document.getElementById('patternDesc').textContent = p
+    ? `${p.shape} — ${p.desc}` : '';
+};
+
+// Save API key when changed
+document.getElementById('apiKey').addEventListener('change', () => {
+  const provider = document.getElementById('provider').value;
+  localStorage.setItem('api_key_' + provider, document.getElementById('apiKey').value);
+});
+
+// ─────────────────────────────────────────────
+//  Main analyze
+// ─────────────────────────────────────────────
+window.analyze = async function() {
+  const provider  = document.getElementById('provider').value;
+  const apiKey    = document.getElementById('apiKey').value.trim();
+  const model     = document.getElementById('modelSelect').value;
+  const script    = document.getElementById('scriptInput').value.trim();
+  const targetKey = document.getElementById('targetPattern').value;
+
+  const errEl  = document.getElementById('errorMsg');
+  const btnEl  = document.getElementById('analyzeBtn');
+  errEl.style.display = 'none';
+
+  if (!apiKey) { showErr('APIキーを入力してください'); return; }
+  if (!script) { showErr('台本・シナリオを入力してください'); return; }
+  if (script.length < 100) { showErr('台本が短すぎます（100文字以上必要です）'); return; }
+
+  btnEl.disabled = true;
+  btnEl.textContent = '🔄 分析中...';
+
+  document.getElementById('resultsArea').innerHTML = `
+    <div class="loading">
+      <div class="spinner"></div>
+      <div>AIが感情曲線を分析しています…<br>
+      <span style="font-size:0.8rem">（通常10〜20秒かかります）</span></div>
+    </div>`;
+
+  try {
+    const rawText = await callAI(
+      provider, apiKey, model,
+      SYSTEM_PROMPT,
+      buildUserPrompt(script, targetKey)
+    );
+
+    // JSONを抽出
+    let jsonStr = rawText.trim()
+      .replace(/^```(?:json)?\n?/, '')
+      .replace(/\n?```$/, '');
+    // JSONブロックが文章に混じっている場合
+    const match = jsonStr.match(/\{[\s\S]*\}/);
+    if (match) jsonStr = match[0];
+
+    const data = JSON.parse(jsonStr);
+    renderResults(data, targetKey);
+
+  } catch (err) {
+    console.error(err);
+    document.getElementById('resultsArea').innerHTML = `
+      <div class="placeholder">
+        <div style="font-size:1.5rem;margin-bottom:8px">⚠️</div>
+        エラーが発生しました
+      </div>`;
+    showErr(err.message || '分析中にエラーが発生しました');
+  } finally {
+    btnEl.disabled = false;
+    btnEl.textContent = '🔍 感情曲線を分析する';
+  }
+
+  function showErr(msg) {
+    errEl.textContent = '⚠️ ' + msg;
+    errEl.style.display = 'block';
+  }
+};
+
+// ─────────────────────────────────────────────
+//  初期化
+// ─────────────────────────────────────────────
+onProviderChange();
+onTargetChange();
+</script>
+</body>
+</html>
